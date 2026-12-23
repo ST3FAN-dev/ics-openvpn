@@ -480,17 +480,22 @@ public class OpenVPNService extends VpnService implements StateListener, Callbac
         filter.addAction(ConnectivityManager.CONNECTIVITY_ACTION);
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(android.net.wifi.WifiManager.NETWORK_STATE_CHANGED_ACTION);
+        filter.addAction(android.location.LocationManager.MODE_CHANGED_ACTION);
+        filter.addAction(ConnectionConditionNetwork.ACTION_CHANGED);
 
         // Fetch initial network state
         newDeviceStateReceiver.networkStateChange(this);
 
-        registerReceiver(newDeviceStateReceiver, filter);
+        androidx.core.content.ContextCompat.registerReceiver(this, newDeviceStateReceiver, filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         VpnStatus.addByteCountListener(newDeviceStateReceiver);
     }
 
     synchronized void unregisterDeviceStateReceiver(DeviceStateReceiver deviceStateReceiver) {
-        if (mDeviceStateReceiver != null)
+        if (deviceStateReceiver != null)
             try {
+                deviceStateReceiver.close();
                 VpnStatus.removeByteCountListener(deviceStateReceiver);
                 this.unregisterReceiver(deviceStateReceiver);
             } catch (IllegalArgumentException iae) {
@@ -725,6 +730,9 @@ public class OpenVPNService extends VpnService implements StateListener, Callbac
             processThread = new OpenVPNThread(this, argv, nativeLibraryDirectory, tmpDir);
         }
 
+        final DeviceStateReceiver oldDeviceStateReceiver = mDeviceStateReceiver;
+        final DeviceStateReceiver newDeviceStateReceiver = new DeviceStateReceiver(mManagement, this, mProfile);
+
         synchronized (mProcessLock) {
             mProcessThread = new Thread(processThread, "OpenVPNProcessThread");
             mProcessThread.start();
@@ -739,9 +747,6 @@ public class OpenVPNService extends VpnService implements StateListener, Callbac
                 return;
             }
         }
-
-        final DeviceStateReceiver oldDeviceStateReceiver = mDeviceStateReceiver;
-        final DeviceStateReceiver newDeviceStateReceiver = new DeviceStateReceiver(mManagement);
 
         guiHandler.post(() -> {
             if (oldDeviceStateReceiver != null)

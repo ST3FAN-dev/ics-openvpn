@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connection_condition_title">Connection conditions</string>
+    <string name="connection_condition_mode">Connect only when</string>
+    <string name="condition_inherit">Use global setting</string>
+    <string name="condition_none">No restriction</string>
+    <string name="condition_cellular">Using mobile data</string>
+    <string name="condition_not_cellular">Not using mobile data</string>
+    <string name="condition_wifi">Connected to one of these Wi-Fi networks</string>
+    <string name="condition_not_wifi">Not connected to any of these Wi-Fi networks</string>
+    <string name="connection_condition_ssids">Wi-Fi network names (SSIDs)</string>
+    <string name="condition_ssids_help">Enter one exact Wi-Fi name without surrounding quotes. Names are case-sensitive; spaces and commas are part of the name.</string>
+    <string name="condition_explanation">The rule applies to the active internet connection. A started VPN waits while the condition is not met and resumes automatically when it is met. Manual pause and disconnect still work as usual. This setting does not start a stopped VPN. Profiles can override the global setting.</string>
+    <string name="condition_permission_title">Allow Wi-Fi name detection</string>
+    <string name="condition_permission_explanation">Android requires precise location permission and enabled system location to read the connected Wi-Fi name. On Android 10 and newer, also select “Allow all the time” in the location permissions so the rule works while the app is in the background. The app reads only the connected network name; it does not request GPS positions or scan for networks. If a Wi-Fi name cannot be read, both positive and negative Wi-Fi rules keep the VPN waiting.</string>
+    <string name="condition_permission_required">Precise location permission is required to read Wi-Fi names. Tap to grant it.</string>
+    <string name="condition_background_required">Background location permission is required. Tap, then allow location all the time in the app permissions.</string>
+    <string name="condition_location_disabled">System location is disabled. Tap to open location settings.</string>
+    <string name="condition_permission_granted">Wi-Fi name permissions are granted. Unknown Wi-Fi names keep the VPN waiting.</string>
+    <string name="condition_open_app_settings">App settings</string>
+    <string name="state_connection_condition">Waiting for connection condition</string>
+    <string name="condition_add_current_wifi">Add connected Wi-Fi network</string>
+    <string name="condition_add_manual_wifi">Add Wi-Fi name manually</string>
+    <string name="condition_remove_wifi">Remove Wi-Fi names</string>
+    <string name="condition_invalid_wifi_name">Enter one non-empty network name.</string>
+    <string name="condition_wifi_list_help">Only checked entries are used by the rule. Unchecked names remain saved. With no checked entries, the positive rule allows no Wi-Fi networks; the negative rule excludes none.</string>
+    <string name="condition_current_wifi_unknown">Not connected to Wi-Fi, or the network name cannot be read</string>
+</resources>

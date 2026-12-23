@@ -47,8 +47,8 @@ public class OpenVpnManagementThread implements Runnable, OpenVPNManagement {
     private LocalSocket mServerSocketLocal;
     private int maxAccMessageSize = 1200;
 
-    private pauseReason lastPauseReason = pauseReason.noNetwork;
-    private PausedStateCallback mPauseCallback;
+    private volatile pauseReason lastPauseReason = pauseReason.noNetwork;
+    private volatile PausedStateCallback mPauseCallback;
     private boolean mShuttingDown;
     private final Runnable mResumeHoldRunnable = () -> {
         if (shouldBeRunning()) {
@@ -413,6 +413,8 @@ public class OpenVpnManagementThread implements Runnable, OpenVPNManagement {
 
         } else {
             VpnStatus.updateStatePause(lastPauseReason);
+            if (lastPauseReason == pauseReason.connectionCondition)
+                VpnStatus.logInfo(R.string.state_connection_condition);
         }
     }
 
@@ -425,6 +427,9 @@ public class OpenVpnManagementThread implements Runnable, OpenVPNManagement {
             }
 
         }
+        // A network condition or manual pause may have changed during the retry delay above.
+        if (!shouldBeRunning())
+            return;
         mWaitingForRelease = false;
         mLastHoldRelease = System.currentTimeMillis();
         managementCommand("hold release\n");
@@ -434,7 +439,7 @@ public class OpenVpnManagementThread implements Runnable, OpenVPNManagement {
     }
 
     public void releaseHold() {
-        if (mWaitingForRelease)
+        if (mWaitingForRelease && shouldBeRunning())
             releaseHoldCmd();
     }
 
@@ -529,6 +534,14 @@ public class OpenVpnManagementThread implements Runnable, OpenVPNManagement {
     private void processState(String argument) {
         String[] args = argument.split(",", 3);
         String currentstate = args[1];
+
+        // The native restart notification can arrive after HOLD and overwrite the pause UI.
+        if ("RECONNECTING".equals(currentstate)
+                && lastPauseReason == pauseReason.connectionCondition && !shouldBeRunning()) {
+            VpnStatus.updateStatePause(lastPauseReason);
+            VpnStatus.logInfo(R.string.state_connection_condition);
+            return;
+        }
 
         if (args[2].equals(",,"))
             VpnStatus.updateStateString(currentstate, "");

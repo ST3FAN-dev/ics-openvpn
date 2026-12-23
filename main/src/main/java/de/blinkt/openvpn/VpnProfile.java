@@ -179,6 +179,10 @@ public class VpnProfile implements Serializable, Cloneable {
     public String mTlSCertProfile = "";
     public long mCreationDate = 0;
     public boolean mDpc1protocol = false;
+    // Null also means inherit for profiles serialized before connection conditions were added.
+    public String mConnectionCondition = null;
+    public String mConnectionConditionSsids = "";
+    public String mConnectionConditionDisabledSsids = "";
 
 
     static class ChangeLogEntry implements Serializable {

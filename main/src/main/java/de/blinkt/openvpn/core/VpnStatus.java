@@ -321,6 +321,10 @@ public class VpnStatus {
             case noNetwork:
                 VpnStatus.updateStateString("NONETWORK", "", R.string.state_nonetwork, ConnectionStatus.LEVEL_NONETWORK);
                 break;
+            case connectionCondition:
+                VpnStatus.updateStateString("CONNECTION_CONDITION", "", R.string.state_connection_condition,
+                        ConnectionStatus.LEVEL_VPNPAUSED);
+                break;
             case screenOff:
                 VpnStatus.updateStateString("SCREENOFF", "", R.string.state_screenoff, ConnectionStatus.LEVEL_VPNPAUSED);
                 break;

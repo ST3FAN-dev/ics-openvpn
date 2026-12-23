@@ -34,6 +34,7 @@ public class Settings_Obscure extends OpenVpnPreferencesFragment implements Pref
     private EditTextPreference mConnectRetry;
     private EditTextPreference mConnectRetryMaxTime;
     private EditTextPreference mTunMtu;
+    private ConnectionConditionPreferences mConnectionConditions;
 
 
     public void onCreateBehaviour(Bundle savedInstanceState) {
@@ -113,6 +114,7 @@ public class Settings_Obscure extends OpenVpnPreferencesFragment implements Pref
 		super.onCreate(savedInstanceState);
 		// Load the preferences from an XML resource
 		addPreferencesFromResource(R.xml.vpn_obscure);
+        mConnectionConditions = new ConnectionConditionPreferences(this, mProfile);
 
 		mUseRandomHostName = (CheckBoxPreference) findPreference("useRandomHostname");
 		mUseFloat = (CheckBoxPreference) findPreference("useFloat");
@@ -161,6 +163,12 @@ public class Settings_Obscure extends OpenVpnPreferencesFragment implements Pref
 
         loadSettingsBehaviour();
 
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        mConnectionConditions.onResume();
     }
 
     private void setMssSummary(int value) {

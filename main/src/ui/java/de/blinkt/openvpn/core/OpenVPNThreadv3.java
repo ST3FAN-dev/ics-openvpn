@@ -47,6 +47,11 @@ public class OpenVPNThreadv3 extends ClientAPI_OpenVPNClient implements Runnable
     /* The methods in OpenVPN3 can take a long time, so we do async messages to handle them
      * to avoid ANR on the service main thread */
     private final Handler mHandler;
+    private final Object mStartLock = new Object();
+    private PausedStateCallback mPauseCallback;
+    private boolean mConnectStarted;
+    private boolean mStopped;
+    private volatile pauseReason mPauseReason = pauseReason.noNetwork;
 
     public OpenVPNThreadv3(OpenVPNService openVpnService, VpnProfile vp) {
         mVp = vp;
@@ -66,8 +71,13 @@ public class OpenVPNThreadv3 extends ClientAPI_OpenVPNClient implements Runnable
         VpnStatus.logInfo(ClientAPI_OpenVPNClientHelper.platform());
         VpnStatus.logInfo(ClientAPI_OpenVPNClientHelper.copyright());
 
+        // Unlike OpenVPN 2, this core has no management hold before its first connection.
+        if (!waitUntilRunning())
+            return;
+        synchronized (mStartLock) {
+            mConnectStarted = true;
+        }
         mHandler.postDelayed(this::pollStatus, OpenVPNManagement.mBytecountInterval * 1000);
-
         ClientAPI_Status status = connect();
         if (status.getError()) {
             VpnStatus.logError(String.format("connect() error: %s: %s", status.getStatus(), status.getMessage()));
@@ -316,22 +326,72 @@ public class OpenVPNThreadv3 extends ClientAPI_OpenVPNClient implements Runnable
 
     @Override
     public boolean socket_protect(int socket, String remote, boolean ipv6) {
-        return mService.protect(socket);
+        // Also close the race between the initial gate and creation of a transport socket.
+        return waitUntilRunning() && mService.protect(socket);
     }
 
     @Override
     public boolean stopVPN(boolean replaceConnection) {
+        synchronized (mStartLock) {
+            mStopped = true;
+            mStartLock.notifyAll();
+        }
         mHandler.post(this::stop);
         return false;
     }
 
     @Override
     public void networkChange(boolean sameNetwork) {
-        mHandler.post(() -> { reconnect(1);});
+        synchronized (mStartLock) {
+            mStartLock.notifyAll();
+            if (!mConnectStarted || mStopped)
+                return;
+        }
+        mHandler.post(() -> {
+            if (shouldBeRunning())
+                reconnect(1);
+        });
     }
 
     @Override
     public void setPauseCallback(PausedStateCallback callback) {
+        synchronized (mStartLock) {
+            mPauseCallback = callback;
+            mStartLock.notifyAll();
+        }
+    }
+
+    private boolean shouldBeRunning() {
+        synchronized (mStartLock) {
+            return !mStopped && (mPauseCallback == null || mPauseCallback.shouldBeRunning());
+        }
+    }
+
+    private boolean waitUntilRunning() {
+        synchronized (mStartLock) {
+            while (!shouldBeRunning() && !mStopped) {
+                try {
+                    mStartLock.wait();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return !mStopped;
+        }
+    }
+
+    @Override
+    public void resume() {
+        synchronized (mStartLock) {
+            mStartLock.notifyAll();
+            if (!mConnectStarted || mStopped)
+                return;
+        }
+        mHandler.post(() -> {
+            if (shouldBeRunning())
+                super.resume();
+        });
     }
 
     @Override
@@ -386,8 +446,16 @@ public class OpenVPNThreadv3 extends ClientAPI_OpenVPNClient implements Runnable
             }
             case "COMPRESSION_ENABLED", "WARN" ->
                     VpnStatus.logInfo(String.format(Locale.US, "%s: %s", name, info));
-            case "PAUSE" ->
-                    VpnStatus.updateStateString(name, "VPN connection paused", R.string.state_userpause, ConnectionStatus.LEVEL_VPNPAUSED);
+            case "PAUSE" -> VpnStatus.updateStatePause(mPauseReason);
+            case "RECONNECTING" -> {
+                if (mPauseReason == pauseReason.connectionCondition && !shouldBeRunning()) {
+                    VpnStatus.updateStatePause(mPauseReason);
+                    VpnStatus.logInfo(R.string.state_connection_condition);
+                } else {
+                    VpnStatus.updateStateString(name, info);
+                    VpnStatus.logInfo(String.format("EVENT: %s: %s", name, info));
+                }
+            }
             case "RESUME" ->
                     VpnStatus.updateStateString(name, "VPN connection resumed", R.string.state_reconnecting, ConnectionStatus.LEVEL_CONNECTING_NO_SERVER_REPLY_YET);
             default ->
@@ -454,7 +522,14 @@ public class OpenVPNThreadv3 extends ClientAPI_OpenVPNClient implements Runnable
 
     @Override
     public void pause(pauseReason reason) {
+        mPauseReason = reason;
         mHandler.post(() -> {
+            synchronized (mStartLock) {
+                if (!mConnectStarted) {
+                    VpnStatus.updateStatePause(reason);
+                    return;
+                }
+            }
             super.pause(reason.toString());
         });
     }

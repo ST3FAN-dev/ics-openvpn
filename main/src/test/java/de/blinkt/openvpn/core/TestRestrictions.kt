@@ -18,10 +18,12 @@ import org.mockito.Mock
 import org.mockito.Mockito
 import org.mockito.Spy
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 interface createTestBundle
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class TestRestrictions : createTestBundle {
     @Test
     fun testImportRestrictions() {

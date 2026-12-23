@@ -33,10 +33,12 @@ class GeneralSettings : PreferenceFragmentCompat(), Preference.OnPreferenceClick
     private lateinit var mPermReceiver: ActivityResultLauncher<String>
     private lateinit var mExtapp: ExternalAppDatabase
     private lateinit var mAlwaysOnVPN: ListPreference
+    private lateinit var connectionConditions: ConnectionConditionPreferences
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         // Load the preferences from an XML resource
         addPreferencesFromResource(R.xml.general_settings)
+        connectionConditions = ConnectionConditionPreferences(this, null)
         registerPermissionReceiver()
         checkForLocalNetworkAccessPermission()
 
@@ -118,6 +120,7 @@ class GeneralSettings : PreferenceFragmentCompat(), Preference.OnPreferenceClick
 
     override fun onResume() {
         super.onResume()
+        connectionConditions.onResume()
         val vpn = ProfileManager.getAlwaysOnVPN(activity)
         val sb = StringBuffer(getString(R.string.defaultvpnsummary))
         sb.append('\n')

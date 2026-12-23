@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connection_condition_title">Verbindungsbedingungen</string>
+    <string name="connection_condition_mode">Nur verbinden, wenn</string>
+    <string name="condition_inherit">Globale Einstellung verwenden</string>
+    <string name="condition_none">Keine Einschränkung</string>
+    <string name="condition_cellular">Mobilfunk verwendet wird</string>
+    <string name="condition_not_cellular">Kein Mobilfunk verwendet wird</string>
+    <string name="condition_wifi">Mit einem dieser WLANs verbunden</string>
+    <string name="condition_not_wifi">Mit keinem dieser WLANs verbunden</string>
+    <string name="connection_condition_ssids">WLAN-Namen (SSIDs)</string>
+    <string name="condition_ssids_help">Einen exakten WLAN-Namen ohne umschließende Anführungszeichen eingeben. Groß- und Kleinschreibung beachten; Leerzeichen und Kommas gehören zum Namen.</string>
+    <string name="condition_explanation">Die Regel gilt für die aktive Internetverbindung. Ein gestartetes VPN wartet, solange die Bedingung nicht erfüllt ist, und verbindet danach automatisch weiter. Manuelles Pausieren und Trennen funktionieren wie bisher. Ein gestopptes VPN wird dadurch nicht gestartet. Profile können die globale Einstellung überschreiben.</string>
+    <string name="condition_permission_title">WLAN-Erkennung erlauben</string>
+    <string name="condition_permission_explanation">Android verlangt die Berechtigung für den genauen Standort und aktivierte System-Standortdienste, um den verbundenen WLAN-Namen auszulesen. Wähle ab Android 10 außerdem „Immer zulassen“ in den Standortberechtigungen, damit die Regel auch im Hintergrund funktioniert. Die App liest nur den verbundenen WLAN-Namen; sie fragt keine GPS-Positionen ab und sucht nicht nach Netzwerken. Kann der WLAN-Name nicht gelesen werden, wartet das VPN sowohl bei positiven als auch bei negierten WLAN-Regeln.</string>
+    <string name="condition_permission_required">Zum Lesen der WLAN-Namen wird die Berechtigung für den genauen Standort benötigt. Zum Erteilen antippen.</string>
+    <string name="condition_background_required">Standortzugriff im Hintergrund fehlt. Antippen und in den App-Berechtigungen den Standort immer zulassen.</string>
+    <string name="condition_location_disabled">System-Standortdienste sind deaktiviert. Zum Öffnen der Standorteinstellungen antippen.</string>
+    <string name="condition_permission_granted">WLAN-Berechtigungen sind erteilt. Bei unbekanntem WLAN-Namen wartet das VPN.</string>
+    <string name="condition_open_app_settings">App-Einstellungen</string>
+    <string name="state_connection_condition">Warte auf Verbindungsbedingung</string>
+    <string name="condition_add_current_wifi">Verbundenes WLAN hinzufügen</string>
+    <string name="condition_add_manual_wifi">WLAN-Namen manuell hinzufügen</string>
+    <string name="condition_remove_wifi">WLAN-Namen entfernen</string>
+    <string name="condition_invalid_wifi_name">Einen einzelnen, nicht leeren WLAN-Namen eingeben.</string>
+    <string name="condition_wifi_list_help">Nur angehakte Einträge gelten für die Regel. Abgewählte Namen bleiben gespeichert. Ohne aktive Einträge erlaubt die positive Regel kein WLAN; die negierte Regel schließt keines aus.</string>
+    <string name="condition_current_wifi_unknown">Nicht mit WLAN verbunden oder WLAN-Name nicht lesbar</string>
+</resources>

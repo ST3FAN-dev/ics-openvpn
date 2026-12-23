@@ -10,7 +10,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
+import android.location.LocationManager;
 import android.net.NetworkInfo;
+import android.net.wifi.WifiManager;
+
+import de.blinkt.openvpn.VpnProfile;
 import android.net.NetworkInfo.State;
 import android.os.Handler;
 import android.os.Looper;
@@ -25,7 +29,14 @@ import static de.blinkt.openvpn.core.OpenVPNManagement.pauseReason;
 public class DeviceStateReceiver extends BroadcastReceiver implements ByteCountListener, OpenVPNManagement.PausedStateCallback {
     private final Handler mDisconnectHandler;
     private int lastNetwork = -1;
-    private OpenVPNManagement mManagement;
+    private final OpenVPNManagement mManagement;
+    private final VpnProfile mProfile;
+    private volatile boolean mConditionAllowed = true;
+    private boolean mConditionInitialized;
+    private volatile boolean mClosed;
+    private final Context mContext;
+    private String mLastConditionDecision;
+    private ConnectionCondition mGlobalCondition;
 
     // Window time in s
     private final int TRAFFIC_WINDOW = 60;
@@ -35,9 +46,9 @@ public class DeviceStateReceiver extends BroadcastReceiver implements ByteCountL
     // Time to wait after network disconnect to pause the VPN
     private final int DISCONNECT_WAIT = 20;
 
-    connectState network = connectState.DISCONNECTED;
-    connectState screen = connectState.SHOULDBECONNECTED;
-    connectState userpause = connectState.SHOULDBECONNECTED;
+    volatile connectState network = connectState.DISCONNECTED;
+    volatile connectState screen = connectState.SHOULDBECONNECTED;
+    volatile connectState userpause = connectState.SHOULDBECONNECTED;
 
     private String lastStateMsg = null;
     private final java.lang.Runnable mDelayDisconnectRunnable = new Runnable() {
@@ -123,21 +134,53 @@ public class DeviceStateReceiver extends BroadcastReceiver implements ByteCountL
         }
     }
 
-    public DeviceStateReceiver(OpenVPNManagement management) {
+    public DeviceStateReceiver(OpenVPNManagement management, Context context, VpnProfile profile) {
         super();
         mManagement = management;
+        mProfile = profile;
+        mContext = context.getApplicationContext();
+        // Set the condition before either core can release its initial connection hold.
+        mConditionAllowed = ConnectionConditionNetwork.isAllowed(mContext,
+                ConnectionConditionNetwork.getCondition(mContext, profile), getCurrentNetworkInfo(mContext));
         mManagement.setPauseCallback(this);
         mDisconnectHandler = new Handler(Looper.getMainLooper());
     }
 
+
+    public void close() {
+        mClosed = true;
+        mDisconnectHandler.removeCallbacks(mDelayDisconnectRunnable);
+    }
 
     @Override
     public void onReceive(Context context, Intent intent) {
         SharedPreferences prefs = Preferences.getDefaultSharedPreferences(context);
 
 
-        if (ConnectivityManager.CONNECTIVITY_ACTION.equals(intent.getAction())) {
-            networkStateChange(context);
+        if (mClosed)
+            return;
+        if (ConnectionConditionNetwork.ACTION_CHANGED.equals(intent.getAction())) {
+            String uuid = intent.getStringExtra(VpnProfile.EXTRA_PROFILEUUID);
+            if (uuid != null) {
+                if (!uuid.equals(mProfile.getUUIDString()))
+                    return;
+                mProfile.mConnectionCondition = intent.getStringExtra(ConnectionConditionNetwork.EXTRA_MODE);
+                mProfile.mConnectionConditionSsids = intent.getStringExtra(ConnectionConditionNetwork.EXTRA_SSIDS);
+                mProfile.mConnectionConditionDisabledSsids = intent.getStringExtra(ConnectionConditionNetwork.EXTRA_DISABLED_SSIDS);
+            } else if (intent.hasExtra(ConnectionConditionNetwork.EXTRA_MODE)) {
+                // Settings and VPN run in different processes. Use the committed values sent
+                // with the event rather than depending on deprecated SharedPreferences reloads.
+                mGlobalCondition = new ConnectionCondition(intent.getStringExtra(ConnectionConditionNetwork.EXTRA_MODE),
+                        intent.getStringExtra(ConnectionConditionNetwork.EXTRA_SSIDS));
+            }
+            networkStateChange(context, "settings-or-permission-change");
+        } else if (ConnectivityManager.CONNECTIVITY_ACTION.equals(intent.getAction())
+                || WifiManager.NETWORK_STATE_CHANGED_ACTION.equals(intent.getAction())
+                || LocationManager.MODE_CHANGED_ACTION.equals(intent.getAction())) {
+            if (!ConnectivityManager.CONNECTIVITY_ACTION.equals(intent.getAction())
+                    && !getCondition(context).isRestricted())
+                return;
+            networkStateChange(context, intent.getAction());
         } else if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
             boolean screenOffPause = prefs.getBoolean("screenoff", false);
 
@@ -176,14 +219,48 @@ public class DeviceStateReceiver extends BroadcastReceiver implements ByteCountL
     }
 
     public void networkStateChange(Context context) {
+        networkStateChange(context, "initial-network-state");
+    }
+
+    private void networkStateChange(Context context, String trigger) {
+        if (mClosed)
+            return;
         SharedPreferences prefs = Preferences.getDefaultSharedPreferences(context);
+        NetworkInfo networkInfo = getCurrentNetworkInfo(context);
+        boolean previouslyAllowed = mConditionAllowed;
+        boolean firstNetworkState = !mConditionInitialized;
+        ConnectionCondition condition = getCondition(context);
+        ConnectionConditionNetwork.Evaluation evaluation = ConnectionConditionNetwork.evaluate(context, condition, networkInfo);
+        mConditionAllowed = evaluation.allowed;
+        if (condition.isRestricted() || mLastConditionDecision != null) {
+            String decision = "Connection condition: rule=" + condition.mode + ", allowed="
+                    + mConditionAllowed + ", network=" + evaluation.transport + ", ssid=" + evaluation.ssidStatus;
+            if (!decision.equals(mLastConditionDecision)) {
+                VpnStatus.logInfo(decision + ", trigger=" + trigger);
+                mLastConditionDecision = decision;
+            }
+        }
+        if (!mConditionAllowed) {
+            mDisconnectHandler.removeCallbacks(mDelayDisconnectRunnable);
+            network = networkInfo != null && networkInfo.isConnected()
+                    ? connectState.SHOULDBECONNECTED : connectState.DISCONNECTED;
+            if (previouslyAllowed || !mConditionInitialized) {
+                mManagement.pause(getPauseReason());
+                VpnStatus.updateStatePause(getPauseReason());
+                VpnStatus.logInfo(R.string.state_connection_condition);
+            }
+            mConditionInitialized = true;
+            return;
+        }
+        mConditionInitialized = true;
         boolean ignoreNetworkState = prefs.getBoolean("ignorenetstate", false);
         if (ignoreNetworkState) {
             network = connectState.SHOULDBECONNECTED;
+            if ((!previouslyAllowed || firstNetworkState) && shouldBeConnected())
+                mManagement.resume();
             return;
         }
 
-        NetworkInfo networkInfo = getCurrentNetworkInfo(context);
         boolean sendusr1 = prefs.getBoolean("netchangereconnect", true);
 
         String netstatestring;
@@ -227,7 +304,7 @@ public class DeviceStateReceiver extends BroadcastReceiver implements ByteCountL
                 sameNetwork = true;
 
             /* Same network, connection still 'established' */
-            if (pendingDisconnect && sameNetwork) {
+            if (pendingDisconnect && sameNetwork && shouldBeConnected()) {
                 mDisconnectHandler.removeCallbacks(mDelayDisconnectRunnable);
                 // Reprotect the sockets just be sure
                 mManagement.networkChange(true);
@@ -273,9 +350,16 @@ public class DeviceStateReceiver extends BroadcastReceiver implements ByteCountL
         return userpause == connectState.DISCONNECTED;
     }
 
+    private ConnectionCondition getCondition(Context context) {
+        if (mGlobalCondition != null && (mProfile.mConnectionCondition == null
+                || ConnectionCondition.INHERIT.equals(mProfile.mConnectionCondition)))
+            return mGlobalCondition;
+        return ConnectionConditionNetwork.getCondition(context, mProfile);
+    }
+
     private boolean shouldBeConnected() {
-        return (screen == connectState.SHOULDBECONNECTED && userpause == connectState.SHOULDBECONNECTED &&
-                network == connectState.SHOULDBECONNECTED);
+        return (!mClosed && screen == connectState.SHOULDBECONNECTED && userpause == connectState.SHOULDBECONNECTED &&
+                network == connectState.SHOULDBECONNECTED && mConditionAllowed);
     }
 
     private pauseReason getPauseReason() {
@@ -284,6 +368,9 @@ public class DeviceStateReceiver extends BroadcastReceiver implements ByteCountL
 
         if (screen == connectState.DISCONNECTED)
             return pauseReason.screenOff;
+
+        if (!mConditionAllowed)
+            return pauseReason.connectionCondition;
 
         if (network == connectState.DISCONNECTED)
             return pauseReason.noNetwork;
